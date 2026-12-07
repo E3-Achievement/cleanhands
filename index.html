@@ -857,12 +857,14 @@ body{background:#efeaf5}
     var mcFirst = mc ? mc.rounds.filter(function(r){ return r.tries === 1 && !r.shown; }).length : 0;
     var tfRight = tf ? tf.items.filter(function(r){ return r.ok; }).length : 0;
     var toolFirst = tl ? tl.rounds.filter(function(r){ return r.tries === 1 && !r.shown; }).length : 0;
-    var data = {v:1, n:who, a:CFG.title, at:when.toISOString(), s:S.secs, acc:acc, pr:pr, pass:pass ? 1 : 0, pc:proof,
-      L1: sq ? {nm:SEQNAME, m:sq.misses, h:sq.hints, sh:sq.shown, it:STEPS.map(function(s, k){ var p = sq.per[k]; return [s.label, p.m, p.h, p.s]; })} : null,
-      L2: sf ? {nm:YES + ' / ' + NO, m:sf.misses, r:sf.items.map(function(r){ return [r.it.label, r.ok ? 1 : 0, r.hints, r.shown ? 1 : 0, ansName(r.it.ans)]; })} : null,
-      L3: tl ? {m:tl.misses, r:tl.rounds.map(function(r){ return [r.task.label, r.tries, r.hints, r.shown ? 1 : 0, toolById[r.task.tool].label]; })} : null,
-      L4: mc ? {m:mc.misses, r:mc.rounds.map(function(r){ return [r.q.q, r.tries, r.hints, r.shown ? 1 : 0, rightText(r.q)]; })} : null,
-      L5: tf ? {m:tf.misses, r:tf.items.map(function(r){ return [r.it.q, r.ok ? 1 : 0, r.hints, r.shown ? 1 : 0, tfName(r.it.ans)]; })} : null};
+    /* Short code: item ids only (no words), so the email link stays short. The maker fills the words back in. */
+    function pack(rows){ return rows.map(function(x){ return x.join('.'); }).join(','); }
+    var data = {v:2, n:who, a:CFG.title, at:when.toISOString(), s:S.secs, acc:acc, pr:pr, pass:pass ? 1 : 0, pc:proof};
+    if (sq) data.L1 = {m:sq.misses, h:sq.hints, sh:sq.shown, it:pack(STEPS.map(function(s, k){ var p = sq.per[k]; return [s.id, p.m, p.h, p.s]; }))};
+    if (sf) data.L2 = {m:sf.misses, r:pack(sf.items.map(function(r){ return [r.it.id, r.ok ? 1 : 0, r.hints, r.shown ? 1 : 0]; }))};
+    if (tl) data.L3 = {m:tl.misses, r:pack(tl.rounds.map(function(r){ return [r.task.id, r.tries, r.hints, r.shown ? 1 : 0]; }))};
+    if (mc) data.L4 = {m:mc.misses, r:pack(mc.rounds.map(function(r){ return [r.q.id, r.tries, r.hints, r.shown ? 1 : 0]; }))};
+    if (tf) data.L5 = {m:tf.misses, r:pack(tf.items.map(function(r){ return [r.it.id, r.ok ? 1 : 0, r.hints, r.shown ? 1 : 0]; }))};
     var code = encode(data);
     var L = [];
     L.push('Clean and Safe at Work results');
@@ -895,7 +897,11 @@ body{background:#efeaf5}
     L.push('');
     L.push('Results code (staff: paste into the Results page):');
     L.push(code);
-    S.result = {acc:acc, pass:pass, pr:pr, misses:misses, code:code, report:L.join('\n'), who:who, proof:proof, safeRight:safeRight, toolFirst:toolFirst, mcFirst:mcFirst, tfRight:tfRight};
+    /* The email gets only the summary lines (not each item), so Gmail and email apps accept the link. */
+    var M = L.filter(function(line){ return line.slice(0, 3) !== '   '; });
+    M.push('');
+    M.push('(Each item is inside the results code. Paste it into the Results page to see them.)');
+    S.result = {acc:acc, pass:pass, pr:pr, misses:misses, code:code, report:L.join('\n'), mail:M.join('\n'), who:who, proof:proof, safeRight:safeRight, toolFirst:toolFirst, mcFirst:mcFirst, tfRight:tfRight};
     S.screen = 'finish';
     S.msg = '';
     if (CFG.embedded) { try { window.parent.postMessage({type:'cln-result', code:code}, '*'); } catch (e) {} }
@@ -927,11 +933,11 @@ body{background:#efeaf5}
     var acts = h('div', {class:'acts'});
     var subj = (CFG.subject || 'Clean and Safe results') + ': ' + R.who + ' (' + R.acc + '%)';
     acts.appendChild(h('button', {type:'button', class:'bigbtn', 'data-k':'gmail', onclick:function(){
-      window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(CFG.email || '') + '&su=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(R.report), '_blank', 'noopener');
+      window.open('https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(CFG.email || '') + '&su=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(R.mail), '_blank', 'noopener');
       setMsg('Gmail opened in a new tab. Press Send there.');
     }}, '📧 Send with Gmail'));
     acts.appendChild(h('button', {type:'button', class:'tbtn', 'data-k':'mail', onclick:function(){
-      window.location.href = 'mailto:' + encodeURIComponent(CFG.email || '') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(R.report);
+      window.location.href = 'mailto:' + encodeURIComponent(CFG.email || '') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(R.mail);
       setMsg('Your email app should open. Press Send there.');
     }}, '✉️ Email app'));
     acts.appendChild(h('button', {type:'button', class:'tbtn', 'data-k':'copy', onclick:copyIt}, '📋 Copy results'));
